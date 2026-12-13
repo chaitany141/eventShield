@@ -30,48 +30,32 @@ class MetricsCollector:
     def record_completed_request(self, latency_ms: float):
         self._window_latencies.append(latency_ms)
 
-    def record_tick(
-        self,
-        incoming_count: int,
-        processed_count: int,
-        queued_count: int,
-        rate_limited_count: int,
-        cache_hit_count: int,
-        backend_utilization_pct: float,
-        flash_crowd_active: bool,
-        backends_stats: List[BackendInstanceStats]
-    ) -> MetricsSnapshot:
-        now = time.time()
-        time_label = datetime.fromtimestamp(now).strftime("%H:%M:%S")
-
-        # Calculate exact latency percentiles from real window samples
+    def _compute_latencies(self) -> tuple[float, float]:
         if self._window_latencies:
             latencies = sorted(list(self._window_latencies))
             avg_lat = round(sum(latencies) / len(latencies), 1)
             p95_index = int(len(latencies) * 0.95)
             p95_lat = round(latencies[min(p95_index, len(latencies) - 1)], 1)
-        else:
-            avg_lat = 0.0
-            p95_lat = 0.0
+            return avg_lat, p95_lat
+        return 0.0, 0.0
 
-        point = TimeSeriesPoint(
-            timestamp=now,
-            time_label=time_label,
-            incoming_rps=incoming_count,
-            processed_rps=processed_count,
-            queued_count=queued_count,
-            rate_limited_rps=rate_limited_count,
-            cache_hit_rps=cache_hit_count,
-            avg_latency_ms=avg_lat,
-            p95_latency_ms=p95_lat,
-            backend_utilization_pct=backend_utilization_pct
-        )
-        self._history.append(point)
-
+    def get_snapshot(
+        self,
+        incoming_count: int = 0,
+        processed_count: int = 0,
+        queued_count: int = 0,
+        rate_limited_count: int = 0,
+        cache_hit_count: int = 0,
+        backend_utilization_pct: float = 0.0,
+        flash_crowd_active: bool = False,
+        backends_stats: Optional[List[BackendInstanceStats]] = None,
+    ) -> MetricsSnapshot:
+        now = time.time()
+        avg_lat, p95_lat = self._compute_latencies()
         total_lookups = self.total_cache_hits + self.total_processed_success
         cache_hit_ratio = round((self.total_cache_hits / max(total_lookups, 1)) * 100, 1) if total_lookups > 0 else 0.0
 
-        snapshot = MetricsSnapshot(
+        return MetricsSnapshot(
             timestamp=now,
             incoming_rps=incoming_count,
             processed_rps=processed_count,
@@ -92,10 +76,48 @@ class MetricsCollector:
             cache_hit_ratio_pct=cache_hit_ratio,
             backend_utilization_pct=backend_utilization_pct,
             flash_crowd_active=flash_crowd_active,
-            backends=backends_stats
+            backends=backends_stats or []
         )
 
-        return snapshot
+    def record_tick(
+        self,
+        incoming_count: int,
+        processed_count: int,
+        queued_count: int,
+        rate_limited_count: int,
+        cache_hit_count: int,
+        backend_utilization_pct: float,
+        flash_crowd_active: bool,
+        backends_stats: List[BackendInstanceStats]
+    ) -> MetricsSnapshot:
+        now = time.time()
+        time_label = datetime.fromtimestamp(now).strftime("%H:%M:%S")
+        avg_lat, p95_lat = self._compute_latencies()
+
+        point = TimeSeriesPoint(
+            timestamp=now,
+            time_label=time_label,
+            incoming_rps=incoming_count,
+            processed_rps=processed_count,
+            queued_count=queued_count,
+            rate_limited_rps=rate_limited_count,
+            cache_hit_rps=cache_hit_count,
+            avg_latency_ms=avg_lat,
+            p95_latency_ms=p95_lat,
+            backend_utilization_pct=backend_utilization_pct
+        )
+        self._history.append(point)
+
+        return self.get_snapshot(
+            incoming_count=incoming_count,
+            processed_count=processed_count,
+            queued_count=queued_count,
+            rate_limited_count=rate_limited_count,
+            cache_hit_count=cache_hit_count,
+            backend_utilization_pct=backend_utilization_pct,
+            flash_crowd_active=flash_crowd_active,
+            backends_stats=backends_stats,
+        )
 
     def get_history(self) -> List[TimeSeriesPoint]:
         return list(self._history)

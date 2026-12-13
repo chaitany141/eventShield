@@ -16,6 +16,7 @@ class SimulationConfig(BaseModel):
     cacheable_pct: int = Field(default=35, ge=0, le=100, description="Percentage of requests eligible for caching")
     suspicious_pct: int = Field(default=5, ge=0, le=100, description="Percentage of traffic exhibiting suspicious patterns")
     priority_traffic_pct: int = Field(default=20, ge=0, le=100, description="Percentage of High (VIP) priority requests")
+    target_live_site: bool = Field(default=True, description="Route simulated traffic to NovaTix Live Site endpoints")
     
     # Internal algorithm tuning
     token_bucket_capacity: int = Field(default=60, ge=10, le=500)

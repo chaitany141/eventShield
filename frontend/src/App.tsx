@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Navbar } from './components/Navbar';
+import { Navbar, NavTab } from './components/Navbar';
 import { DemoBanner } from './components/DemoBanner';
 import { MetricCards } from './components/MetricCards';
 import { LiveCharts } from './components/LiveCharts';
@@ -9,6 +9,7 @@ import { EventLogViewer } from './components/EventLogViewer';
 import { ArchitectureMap } from './components/ArchitectureMap';
 import { RequestInspector } from './components/RequestInspector';
 import { VivaGuideModal } from './components/VivaGuideModal';
+import { LiveSitePanel } from './components/LiveSitePanel';
 import { api } from './services/api';
 import { realtime } from './services/websocket';
 import {
@@ -20,10 +21,11 @@ import {
   BackendInstanceStats,
   DemoStatus,
   ScenarioType,
+  NovaTixState,
 } from './types';
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'architecture' | 'inspector' | 'guide'>('dashboard');
+  const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
   const [isConnected, setIsConnected] = useState<boolean>(false);
 
   // Core Simulation State
@@ -35,6 +37,7 @@ export default function App() {
     cacheable_pct: 35,
     suspicious_pct: 3,
     priority_traffic_pct: 20,
+    target_live_site: true,
     token_bucket_capacity: 60,
     token_refill_rate: 50,
     max_queue_capacity: 350,
@@ -60,6 +63,19 @@ export default function App() {
   const [logs, setLogs] = useState<EventLog[]>([]);
   const [backends, setBackends] = useState<BackendInstanceStats[]>([]);
   const [demoStatus, setDemoStatus] = useState<DemoStatus | null>(null);
+  const [novatix, setNovatix] = useState<NovaTixState>({
+    event_name: 'NovaTix – World Tour Flash Sale',
+    tour_subtitle: 'NOVA: Eclipse Stadium Tour 2026 • Metropolis Arena',
+    vip_seats_total: 250,
+    vip_seats_available: 250,
+    general_seats_total: 1200,
+    general_seats_available: 1200,
+    reservations_count: 0,
+    vip_reservations: 0,
+    general_reservations: 0,
+    sold_out_rejections: 0,
+    last_reservation: null,
+  });
 
   // Initial Data Fetch
   useEffect(() => {
@@ -68,6 +84,7 @@ export default function App() {
         const cfgData = await api.getConfig();
         if (cfgData.config) setConfig(cfgData.config);
         if (cfgData.state) setState(cfgData.state);
+        if (cfgData.novatix) setNovatix(cfgData.novatix);
 
         const hist = await api.getHistory();
         if (hist) setHistory(hist);
@@ -98,6 +115,7 @@ export default function App() {
         if (msg.snapshot) setSnapshot(msg.snapshot);
         if (msg.state) setState(msg.state);
         if (msg.snapshot?.backends) setBackends(msg.snapshot.backends);
+        if (msg.novatix) setNovatix(msg.novatix);
         if (msg.events) {
           setLogs((prev) => {
             const combined = [...msg.events, ...prev];
@@ -134,6 +152,22 @@ export default function App() {
         if (msg.config) setConfig(msg.config);
         if (msg.events) setLogs(msg.events);
         if (msg.backends) setBackends(msg.backends);
+        if (msg.novatix) setNovatix(msg.novatix);
+      } else if (msg.type === 'METRICS_UPDATE') {
+        if (msg.snapshot) setSnapshot(msg.snapshot);
+        if (msg.snapshot?.backends) setBackends(msg.snapshot.backends);
+        if (msg.novatix) setNovatix(msg.novatix);
+        if (msg.events) {
+          setLogs((prev) => {
+            const combined = [...msg.events, ...prev];
+            const seen = new Set();
+            return combined.filter((e) => {
+              if (seen.has(e.id)) return false;
+              seen.add(e.id);
+              return true;
+            }).slice(0, 100);
+          });
+        }
       }
     });
 
@@ -174,8 +208,11 @@ export default function App() {
   const handleReset = async () => {
     const res = await api.resetSimulation();
     if (res.state) setState(res.state);
+    setSnapshot(null);
     setHistory([]);
     setLogs([]);
+    const cfgData = await api.getConfig();
+    if (cfgData.novatix) setNovatix(cfgData.novatix);
     const bData = await api.getBackends();
     if (bData?.backends) setBackends(bData.backends);
   };
@@ -278,7 +315,25 @@ export default function App() {
           </div>
         )}
 
-        {/* Tab 2: Architecture Topology View */}
+        {/* Tab 2: Demo Live Website (NovaTix) View */}
+        {activeTab === 'livesite' && (
+          <LiveSitePanel
+            novatix={novatix}
+            onNovaTixUpdate={setNovatix}
+            config={config}
+            state={state}
+            snapshot={snapshot}
+            backends={backends}
+            onStart={handleStart}
+            onPause={handlePause}
+            onResume={handleResume}
+            onReset={handleReset}
+            onConfigChange={handleConfigChange}
+            onScenarioChange={handleScenarioChange}
+          />
+        )}
+
+        {/* Tab 3: Architecture Topology View */}
         {activeTab === 'architecture' && (
           <ArchitectureMap
             snapshot={snapshot}

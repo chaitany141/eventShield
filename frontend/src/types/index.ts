@@ -61,6 +61,7 @@ export interface SimulationConfig {
   cacheable_pct: number;
   suspicious_pct: number;
   priority_traffic_pct: number;
+  target_live_site: boolean;
   token_bucket_capacity: number;
   token_refill_rate: number;
   max_queue_capacity: number;
@@ -219,5 +220,59 @@ export interface ComponentStats {
     total_retries_succeeded: number;
     total_retries_exhausted: number;
     total_retries_budget_aborted: number;
+  };
+}
+
+export interface NovaTixConfirmation {
+  confirmation_id: string;
+  tier: 'VIP' | 'GENERAL';
+  quantity: number;
+  backend_id: string;
+  source: string;
+  timestamp: number;
+}
+
+export interface NovaTixState {
+  event_name: string;
+  tour_subtitle: string;
+  vip_seats_total: number;
+  vip_seats_available: number;
+  general_seats_total: number;
+  general_seats_available: number;
+  reservations_count: number;
+  vip_reservations: number;
+  general_reservations: number;
+  sold_out_rejections: number;
+  last_reservation: NovaTixConfirmation | null;
+}
+
+export interface EventShieldTelemetry {
+  request_id: string;
+  status: RequestStatus;
+  priority: PriorityLevel;
+  effective_priority: PriorityLevel;
+  backend_id?: string | null;
+  latency_ms: number;
+  wait_time_ms: number;
+  cache_hit: boolean;
+  was_queued: boolean;
+  failure_reason?: string | null;
+  trace: TraceStep[];
+}
+
+export interface NovaTixApiResult {
+  statusCode: number;
+  method: 'GET' | 'POST';
+  endpoint: string;
+  data: Partial<NovaTixState> & {
+    reserved?: boolean;
+    tier?: 'VIP' | 'GENERAL';
+    confirmation?: NovaTixConfirmation;
+    detail?: string;
+    reason?: string;
+    queued?: boolean;
+    queue_position?: number;
+    estimated_wait_sec?: number;
+    eventshield?: EventShieldTelemetry;
   };
 }

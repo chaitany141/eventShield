@@ -51,6 +51,8 @@ class RequestItem(BaseModel):
     total_latency_ms: float = 0.0
     backend_id: Optional[str] = None
     retry_count: int = 0
+    source: str = "simulator"
+    http_timed_out: bool = False
     status: RequestStatus = RequestStatus.PENDING
     failure_reason: Optional[str] = None
     trace: List[TraceStep] = Field(default_factory=list)

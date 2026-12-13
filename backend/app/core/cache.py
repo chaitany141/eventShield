@@ -87,6 +87,19 @@ class CacheLayer:
             expires_at=time.time() + ttl
         )
 
+    def get_data(self, endpoint: str) -> Optional[Any]:
+        key = self._generate_key(endpoint)
+        entry = self._store.get(key)
+        if entry and entry.expires_at > time.time():
+            return entry.data
+        return None
+
+    def update_if_cached(self, endpoint: str, data: Any):
+        key = self._generate_key(endpoint)
+        entry = self._store.get(key)
+        if entry and entry.expires_at > time.time():
+            entry.data = data
+
     @property
     def hit_ratio_pct(self) -> float:
         cacheable_lookups = self.total_hits + self.total_misses

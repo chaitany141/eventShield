@@ -117,6 +117,9 @@ export const RequestInspector: React.FC = () => {
             >
               <option value="/api/tickets/reserve">POST /api/tickets/reserve (Ticket Booking)</option>
               <option value="/api/tickets/availability">GET /api/tickets/availability (Seat Availability)</option>
+              <option value="/api/novatix/availability">GET /api/novatix/availability (NovaTix Live Availability)</option>
+              <option value="/api/novatix/reserve/vip">POST /api/novatix/reserve/vip (NovaTix VIP Seat)</option>
+              <option value="/api/novatix/reserve/general">POST /api/novatix/reserve/general (NovaTix General Seat)</option>
               <option value="/api/exam/submit">POST /api/exam/submit (Exam Submission)</option>
               <option value="/api/deals/checkout">POST /api/deals/checkout (Flash Sale Checkout)</option>
               <option value="/api/results/lookup">GET /api/results/lookup (Exam Results)</option>

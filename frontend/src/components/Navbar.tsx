@@ -10,12 +10,15 @@ import {
   AlertTriangle,
   Server,
   Zap,
+  Globe,
 } from 'lucide-react';
 import { SimulatorState, DemoStatus } from '../types';
 
+export type NavTab = 'dashboard' | 'livesite' | 'architecture' | 'inspector' | 'guide';
+
 interface NavbarProps {
-  activeTab: 'dashboard' | 'architecture' | 'inspector' | 'guide';
-  setActiveTab: (tab: 'dashboard' | 'architecture' | 'inspector' | 'guide') => void;
+  activeTab: NavTab;
+  setActiveTab: (tab: NavTab) => void;
   isConnected: boolean;
   state: SimulatorState;
   demoStatus: DemoStatus | null;
@@ -94,6 +97,19 @@ export const Navbar: React.FC<NavbarProps> = ({
             >
               <Activity className="w-3.5 h-3.5" />
               <span>Dashboard</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('livesite')}
+              className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
+                activeTab === 'livesite'
+                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+              }`}
+            >
+              <Globe className="w-3.5 h-3.5" />
+              <span>Live Site</span>
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
             </button>
 
             <button

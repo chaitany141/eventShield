@@ -10,6 +10,8 @@ import {
   ScenarioType,
   Severity,
   EventCategory,
+  NovaTixApiResult,
+  NovaTixState,
 } from '../types';
 
 const BASE_URL = '';
@@ -36,7 +38,7 @@ export const api = {
     return res.json();
   },
 
-  async getConfig(): Promise<{ config: SimulationConfig; state: SimulatorState }> {
+  async getConfig(): Promise<{ config: SimulationConfig; state: SimulatorState; novatix?: NovaTixState }> {
     const res = await fetch(`${BASE_URL}/api/simulation/config`);
     return res.json();
   },
@@ -139,6 +141,66 @@ export const api = {
 
   async getDemoStatus(): Promise<DemoStatus> {
     const res = await fetch(`${BASE_URL}/api/demo/status`);
+    return res.json();
+  },
+
+  // NovaTix Live Site (Routed through EventShield HTTP Middleware)
+  async checkNovaTixAvailability(options?: {
+    simulateSuspicious?: boolean;
+  }): Promise<NovaTixApiResult> {
+    const headers: Record<string, string> = {};
+    if (options?.simulateSuspicious) {
+      headers['X-Simulated-Suspicious'] = 'true';
+    }
+    const endpoint = '/api/novatix/availability';
+    const res = await fetch(`${BASE_URL}${endpoint}`, {
+      method: 'GET',
+      headers,
+    });
+    const data = await res.json();
+    return { statusCode: res.status, method: 'GET', endpoint, data };
+  },
+
+  async reserveNovaTixGeneral(options?: {
+    simulateSuspicious?: boolean;
+  }): Promise<NovaTixApiResult> {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'X-EventShield-Priority': 'NORMAL',
+    };
+    if (options?.simulateSuspicious) {
+      headers['X-Simulated-Suspicious'] = 'true';
+    }
+    const endpoint = '/api/novatix/reserve/general';
+    const res = await fetch(`${BASE_URL}${endpoint}`, {
+      method: 'POST',
+      headers,
+    });
+    const data = await res.json();
+    return { statusCode: res.status, method: 'POST', endpoint, data };
+  },
+
+  async reserveNovaTixVip(options?: {
+    simulateSuspicious?: boolean;
+  }): Promise<NovaTixApiResult> {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'X-EventShield-Priority': 'HIGH',
+    };
+    if (options?.simulateSuspicious) {
+      headers['X-Simulated-Suspicious'] = 'true';
+    }
+    const endpoint = '/api/novatix/reserve/vip';
+    const res = await fetch(`${BASE_URL}${endpoint}`, {
+      method: 'POST',
+      headers,
+    });
+    const data = await res.json();
+    return { statusCode: res.status, method: 'POST', endpoint, data };
+  },
+
+  async resetNovaTixInventory(): Promise<NovaTixState & { status: string }> {
+    const res = await fetch(`${BASE_URL}/api/novatix/admin/reset`, { method: 'POST' });
     return res.json();
   },
 };

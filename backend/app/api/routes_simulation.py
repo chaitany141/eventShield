@@ -28,7 +28,8 @@ async def reset_simulation(engine: SimulationEngine = Depends(get_engine)):
 async def get_config(engine: SimulationEngine = Depends(get_engine)):
     return {
         "config": engine.config.model_dump(),
-        "state": engine.state.model_dump()
+        "state": engine.state.model_dump(),
+        "novatix": engine.novatix.get_availability(),
     }
 
 @router.post("/config")

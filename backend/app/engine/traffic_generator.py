@@ -54,10 +54,18 @@ class TrafficGenerator:
 
             # 3. Determine Cache Eligibility and Endpoint
             is_cacheable = random.random() < (config.cacheable_pct / 100.0)
-            if is_cacheable:
-                endpoint = random.choice(self._endpoints_read)
+            if getattr(config, "target_live_site", False):
+                if is_cacheable:
+                    endpoint = "/api/novatix/availability"
+                elif priority == PriorityLevel.HIGH:
+                    endpoint = "/api/novatix/reserve/vip"
+                else:
+                    endpoint = "/api/novatix/reserve/general"
             else:
-                endpoint = random.choice(self._endpoints_write)
+                if is_cacheable:
+                    endpoint = random.choice(self._endpoints_read)
+                else:
+                    endpoint = random.choice(self._endpoints_write)
 
             req = RequestItem(
                 client_ip=client_ip,

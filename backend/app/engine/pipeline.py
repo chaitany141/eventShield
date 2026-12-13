@@ -1,6 +1,6 @@
 import time
 import random
-from typing import Optional, Dict, Any, Tuple
+from typing import Optional, Dict, Any, Tuple, Callable
 from app.models.request_model import RequestItem, RequestStatus, StepStatus, PriorityLevel
 from app.models.event_model import Severity, EventCategory
 from app.core.detector import FlashCrowdDetector
@@ -30,7 +30,8 @@ class EventShieldPipeline:
         suspicious_detector: SuspiciousTrafficDetector,
         retry_handler: BoundedRetryHandler,
         event_logger: EventLogger,
-        metrics_collector: MetricsCollector
+        metrics_collector: MetricsCollector,
+        on_request_resolved: Optional[Callable[[RequestItem], None]] = None,
     ):
         self.detector = detector
         self.rate_limiter = rate_limiter
@@ -42,6 +43,7 @@ class EventShieldPipeline:
         self.retry_handler = retry_handler
         self.event_logger = event_logger
         self.metrics_collector = metrics_collector
+        self.on_request_resolved = on_request_resolved
 
     def process_request(self, request: RequestItem, allow_enqueue: bool = True) -> RequestItem:
         start_time = time.time()
@@ -201,6 +203,8 @@ class EventShieldPipeline:
             request.failure_reason = lb_reason
             request.total_latency_ms = round((time.time() - start_time) * 1000, 1)
             self.metrics_collector.record_completed_request(request.total_latency_ms)
+            if self.on_request_resolved:
+                self.on_request_resolved(request)
             return request
 
         request.backend_id = backend.id
@@ -241,6 +245,8 @@ class EventShieldPipeline:
                 self.metrics_collector.total_retries_exhausted += 1
                 request.total_latency_ms = round((time.time() - start_time) * 1000 + base_service_ms, 1)
                 self.metrics_collector.record_completed_request(request.total_latency_ms)
+                if self.on_request_resolved:
+                    self.on_request_resolved(request)
                 return request
 
         # Successful processing!
@@ -262,6 +268,8 @@ class EventShieldPipeline:
 
         self.metrics_collector.total_processed_success += 1
         self.metrics_collector.record_completed_request(request.total_latency_ms)
+        if self.on_request_resolved:
+            self.on_request_resolved(request)
         return request
 
     def drain_queue_batch(self, max_batch_size: int = 40) -> int:

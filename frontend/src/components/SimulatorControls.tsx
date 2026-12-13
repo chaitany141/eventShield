@@ -8,6 +8,7 @@ import {
   Flame,
   CheckCircle2,
   Settings2,
+  Globe,
 } from 'lucide-react';
 import { SimulationConfig, SimulatorState, ScenarioType } from '../types';
 
@@ -43,6 +44,13 @@ export const SimulatorControls: React.FC<SimulatorControlsProps> = ({
     });
   };
 
+  const handleToggleTargetLiveSite = () => {
+    onConfigChange({
+      ...config,
+      target_live_site: !config.target_live_site,
+    });
+  };
+
   return (
     <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-5 mb-6 shadow-sm">
       {/* Top Header: Scenario Selector & Engine Actions */}
@@ -61,7 +69,23 @@ export const SimulatorControls: React.FC<SimulatorControlsProps> = ({
         </div>
 
         {/* Engine Play/Pause/Reset Controls */}
-        <div className="flex items-center space-x-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleToggleTargetLiveSite}
+            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-all cursor-pointer ${
+              config.target_live_site
+                ? 'bg-cyan-950/70 border-cyan-500/50 text-cyan-300 shadow-sm'
+                : 'bg-slate-800/90 border-slate-700 text-slate-400 hover:text-slate-200'
+            }`}
+            title="Toggle whether simulated traffic targets NovaTix Live Site (/api/novatix/*) endpoints"
+          >
+            <Globe className="w-3.5 h-3.5" />
+            <span>
+              {config.target_live_site ? 'Target: NovaTix Live Site' : 'Target: All Endpoints'}
+            </span>
+          </button>
+
           {!isRunning ? (
             <button
               onClick={onStart}

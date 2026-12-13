@@ -1,9 +1,9 @@
 import asyncio
 import time
-from typing import Set, Optional, Callable
+from typing import Set, Optional, Callable, Dict
 from fastapi import WebSocket
 from app.models.simulation_model import SimulationConfig, SimulatorState, ScenarioType
-from app.models.request_model import RequestStatus
+from app.models.request_model import RequestItem, RequestStatus
 from app.models.event_model import Severity, EventCategory
 from app.core.detector import FlashCrowdDetector
 from app.core.rate_limiter import TokenBucketRateLimiter
@@ -15,6 +15,7 @@ from app.core.suspicious_detector import SuspiciousTrafficDetector
 from app.core.retry_handler import BoundedRetryHandler
 from app.core.event_logger import EventLogger
 from app.core.metrics_collector import MetricsCollector
+from app.core.novatix import NovaTixStore
 from app.engine.pipeline import EventShieldPipeline
 from app.engine.traffic_generator import TrafficGenerator
 
@@ -52,6 +53,14 @@ class SimulationEngine:
             max_retries=self.config.max_retries,
             retry_budget_pct=self.config.retry_budget_pct
         )
+        self.novatix = NovaTixStore()
+
+        # WebSockets and Task Management
+        self.active_websockets: Set[WebSocket] = set()
+        self._loop_task: Optional[asyncio.Task] = None
+        self._is_ticking = False
+        self._pending_http_futures: Dict[str, asyncio.Future] = {}
+        self._last_live_broadcast: float = 0.0
 
         # Pipeline & Generator
         self.pipeline = EventShieldPipeline(
@@ -64,14 +73,24 @@ class SimulationEngine:
             suspicious_detector=self.suspicious_detector,
             retry_handler=self.retry_handler,
             event_logger=self.event_logger,
-            metrics_collector=self.metrics_collector
+            metrics_collector=self.metrics_collector,
+            on_request_resolved=self._handle_request_resolved,
         )
         self.generator = TrafficGenerator()
 
-        # WebSockets and Task Management
-        self.active_websockets: Set[WebSocket] = set()
-        self._loop_task: Optional[asyncio.Task] = None
-        self._is_ticking = False
+    def _handle_request_resolved(self, req: RequestItem):
+        """Syncs simulated NovaTix reservations and wakes any awaiting HTTP queue futures."""
+        if req.source == "simulator" and req.status == RequestStatus.PROCESSED_SUCCESS:
+            if req.endpoint == "/api/novatix/reserve/vip":
+                self.novatix.reserve_seat("VIP", backend_id=req.backend_id, source="simulator")
+                self.cache_layer.update_if_cached("/api/novatix/availability", self.novatix.get_availability())
+            elif req.endpoint == "/api/novatix/reserve/general":
+                self.novatix.reserve_seat("GENERAL", backend_id=req.backend_id, source="simulator")
+                self.cache_layer.update_if_cached("/api/novatix/availability", self.novatix.get_availability())
+
+        fut = self._pending_http_futures.pop(req.id, None)
+        if fut and not fut.done():
+            fut.set_result(req)
 
     def start(self):
         if not self.state.is_running:
@@ -134,6 +153,11 @@ class SimulationEngine:
         self.retry_handler.reset()
         self.metrics_collector.reset()
         self.event_logger.clear()
+        self.novatix.reset()
+        for fut in self._pending_http_futures.values():
+            if not fut.done():
+                fut.cancel()
+        self._pending_http_futures.clear()
 
         self.event_logger.log(
             severity=Severity.INFO,
@@ -256,7 +280,34 @@ class SimulationEngine:
             "queue_stats": self.waiting_queue.get_stats(),
             "cache_stats": self.cache_layer.get_stats(),
             "rate_limiter_stats": self.rate_limiter.get_stats(),
-            "suspicious_stats": self.suspicious_detector.get_stats()
+            "suspicious_stats": self.suspicious_detector.get_stats(),
+            "novatix": self.novatix.get_availability(),
+        })
+
+    async def broadcast_live_update(self, force: bool = False):
+        """Broadcasts live telemetry & NovaTix state after real HTTP requests."""
+        if not self.active_websockets:
+            return
+        now = time.time()
+        if not force and (now - self._last_live_broadcast) < 0.15:
+            return
+        self._last_live_broadcast = now
+
+        snapshot = self.metrics_collector.get_snapshot(
+            incoming_count=self.config.rps if (self.state.is_running and not self.state.is_paused) else 0,
+            processed_count=0,
+            queued_count=self.waiting_queue.total_queued,
+            rate_limited_count=0,
+            cache_hit_count=0,
+            backend_utilization_pct=self.load_balancer.aggregate_utilization_pct,
+            flash_crowd_active=self.state.flash_crowd_detected,
+            backends_stats=self.load_balancer.get_stats(),
+        )
+        await self.broadcast({
+            "type": "METRICS_UPDATE",
+            "snapshot": snapshot.model_dump(),
+            "events": [e.model_dump() for e in self.event_logger.get_events(limit=10)],
+            "novatix": self.novatix.get_availability(),
         })
 
     async def broadcast(self, message: dict):
